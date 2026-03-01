@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* Specify the source files so Tailwind v4 knows what to scan */
+@source "../**/*.{ts,tsx}";
+
+@theme {
+  --color-brand-blue: #002366;
+  --color-brand-white: #FFFFFF;
+  --color-brand-slate: #F8FAFC;
+  --animate-shimmer: shimmer 2s linear infinite;
+}
+
+/* Define custom keyframes for the shimmer effect */
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Inject some resets specifically for our container to avoid host-page bleeding */
+#getshareai-shadow-root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Reset tailwind defaults inside our shadow root container */
+  button {
+    background-color: transparent;
+    background-image: none;
+    padding: 0;
+    line-height: inherit;
+    color: inherit;
+  }
+}
