@@ -1,81 +1,48 @@
+/**
+ * Orchestrates communication with the Next.js backend refinery.
+ */
 export class RefinementService {
     /**
-     * Sends raw chat to Gemini for deep PII and sensitive data redaction.
+     * Forwards the extracted HTML logic directly to the backend for high-fidelity conversion.
+     * This method is designed to handle very large payloads (100k+ chars).
      */
-    async scrubChunk(content: string): Promise<any> {
+    async refineAndPublish(content: string, contextUrl: string): Promise<any> {
         try {
-            const apiUrl = 'http://localhost:3000/api/scrub';
+            // Target the unified endpoint on the web application
+            const apiUrl = 'http://localhost:3000/api/refine';
 
             const response = await fetch(apiUrl, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ text: content }),
+                body: JSON.stringify({ 
+                    content, 
+                    contextUrl,
+                    metadata: {
+                        platform: this.detectPlatform(contextUrl),
+                        timestamp: new Date().toISOString()
+                    }
+                }),
             });
 
             if (!response.ok) {
-                throw new Error(`Failed to scrub chunk: ${response.statusText}`);
+                const errorData = await response.json();
+                throw new Error(errorData.error || `Refinery Error: ${response.statusText}`);
             }
 
-            return await response.json();
+            const data = await response.json();
+            return data;
         } catch (error) {
-            console.error('RefinementService Scrub Error:', error);
+            console.error('[GetShareAI] RefinementService Error:', error);
             throw error;
         }
     }
 
-    /**
-     * Forwards extracted logic to the central Next.js API for OpenAI analysis.
-     */
-    async analyzeChunk(content: string, contextUrl: string): Promise<any> {
-        try {
-            const apiUrl = 'http://localhost:3000/api/analyze';
-
-            const response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ content, contextUrl }),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Failed to analyze chunk: ${response.statusText}`);
-            }
-
-            const data = await response.json();
-            return data.analysis;
-        } catch (error) {
-            console.error('RefinementService Analyze Error:', error);
-            throw error;
-        }
-    }
-
-    /**
-     * Publishes the approved analysis to the database.
-     */
-    async publishChunk(analysis: any, contextUrl: string): Promise<string> {
-        try {
-            const apiUrl = 'http://localhost:3000/api/publish';
-
-            const response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ analysis, contextUrl }),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Failed to publish chunk: ${response.statusText}`);
-            }
-
-            const data = await response.json();
-            return data.chunkId;
-        } catch (error) {
-            console.error('RefinementService Publish Error:', error);
-            throw error;
-        }
+    private detectPlatform(url: string): string {
+        if (url.includes('chatgpt.com')) return 'chatgpt';
+        if (url.includes('claude.ai')) return 'claude';
+        if (url.includes('gemini.google.com')) return 'gemini';
+        return 'unknown';
     }
 }

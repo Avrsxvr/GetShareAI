@@ -16,17 +16,23 @@ export async function POST(request: Request) {
         }
 
         const genAI = new GoogleGenerativeAI(apiKey);
+        const supabase = await createClient();
 
-        // 1. Embed the search query with the same model used for storage
+        // 1. Check Auth
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        // 2. Embed the search query (768 dimensions)
         const embeddingModel = genAI.getGenerativeModel({ model: 'gemini-embedding-001' });
         const embeddingResult = await embeddingModel.embedContent(query.trim());
         const queryEmbedding = embeddingResult.embedding.values;
 
-        // 2. Run vector similarity search in Supabase
-        const supabase = await createClient();
+        // 3. Run vector similarity search in Supabase
         const { data: matches, error: rpcError } = await supabase.rpc('match_logic_chunks', {
             query_embedding: queryEmbedding,
-            match_threshold: 0.1, // Lower threshold for more results in search hub
+            match_threshold: 0.1,
             match_count: 20,
         });
 
@@ -39,7 +45,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ results: [] });
         }
 
-        // 3. Fetch full records for these IDs to get metadata and created_at
+        // 4. Fetch full records
         const matchIds = matches.map((m: any) => m.id);
         const { data: fullChunks, error: fetchError } = await supabase
             .from('logic_chunks')
@@ -51,7 +57,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Failed to retrieve full records.', details: fetchError.message }, { status: 500 });
         }
 
-        // 4. Merge similarity back into full records and sort
+        // 5. Merge and Sort
         const results = fullChunks.map(chunk => {
             const match = matches.find((m: any) => m.id === chunk.id);
             return {

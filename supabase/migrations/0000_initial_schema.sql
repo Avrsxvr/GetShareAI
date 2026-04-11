@@ -52,7 +52,7 @@ CREATE TABLE logic_chunks (
   user_id UUID REFERENCES auth.users ON DELETE CASCADE NOT NULL,
   thread_id UUID REFERENCES threads ON DELETE CASCADE,
   content TEXT NOT NULL,
-  embedding VECTOR(1536), -- Default embedding size for OpenAI text-embedding-ada-002 or text-embedding-3-small
+  embedding VECTOR(768), -- Updated to 768 for Gemini compatibility
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -106,7 +106,7 @@ CREATE POLICY "Users can delete tags from their own chunks."
 
 -- Add semantic search function
 CREATE OR REPLACE FUNCTION match_logic_chunks (
-  query_embedding VECTOR(1536),
+  query_embedding VECTOR(768),
   match_threshold FLOAT,
   match_count INT
 )
@@ -130,3 +130,4 @@ BEGIN
   LIMIT match_count;
 END;
 $$;
+

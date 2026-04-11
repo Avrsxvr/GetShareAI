@@ -1,28 +1,20 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import fs from 'fs';
-import path from 'path';
+import { createClient } from '@/utils/supabase/server';
 
 export async function POST(request: Request) {
-    const logPath = path.join(process.cwd(), 'analyze-debug.log');
-    const log = (msg: string) => {
-        const time = new Date().toISOString();
-        try {
-            fs.appendFileSync(logPath, `[${time}] ${msg}\n`);
-        } catch (e) { console.error('Logging failed:', e); }
-    };
-
     try {
-        log('--- New Analyze Request ---');
         const apiKey = process.env.GEMINI_API_KEY;
         if (!apiKey) {
-            log('Error: GEMINI_API_KEY missing');
             return NextResponse.json({ error: 'GEMINI_API_KEY missing' }, { status: 500 });
         }
 
+        const supabase = await createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
         const { content } = await request.json();
         if (!content) {
-            log('Error: Missing content');
             return NextResponse.json({ error: 'Missing content' }, { status: 400 });
         }
 
@@ -59,7 +51,7 @@ Output MUST be valid JSON with this structure:
 
         for (const modelName of modelsToTry) {
             try {
-                log(`Attempting analysis with model: ${modelName}`);
+                console.log(`Attempting analysis with model: ${modelName}`);
                 const model = genAI.getGenerativeModel({
                     model: modelName,
                     generationConfig: {
@@ -71,11 +63,11 @@ Output MUST be valid JSON with this structure:
 
                 const result = await model.generateContent(promptTemplate);
                 rawText = result.response.text().trim();
-                log(`Success with ${modelName}. Response length: ${rawText.length}`);
+                console.log(`Success with ${modelName}. Response length: ${rawText.length}`);
                 success = true;
                 break;
             } catch (err: any) {
-                log(`Model ${modelName} failed: ${err.message}`);
+                console.log(`Model ${modelName} failed: ${err.message}`);
                 lastError = err.message;
                 continue;
             }
@@ -104,9 +96,9 @@ Output MUST be valid JSON with this structure:
         let analysis;
         try {
             analysis = JSON.parse(jsonStr);
-            log('JSON parsed successfully');
+            console.log('JSON parsed successfully');
         } catch (parseError: any) {
-            log(`JSON Parse Failed: ${parseError.message}. Snippet: ${rawText.substring(0, 200)}`);
+            console.log(`JSON Parse Failed: ${parseError.message}. Snippet: ${rawText.substring(0, 200)}`);
             throw new Error(`Invalid AI response format: ${parseError.message}`);
         }
 
@@ -119,7 +111,7 @@ Output MUST be valid JSON with this structure:
         return NextResponse.json({ success: true, analysis });
 
     } catch (error: any) {
-        log(`API Analyze Critical Error: ${error.message}`);
+        console.log(`API Analyze Critical Error: ${error.message}`);
         return NextResponse.json({ error: error.message }, { status: 500 });
     }
 }

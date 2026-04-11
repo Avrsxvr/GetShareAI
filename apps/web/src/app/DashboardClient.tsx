@@ -3,9 +3,10 @@
 import { useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
-    BrainCircuit, Star, TerminalSquare, Calendar, Users,
-    ChevronRight, Search, X, Loader2, Copy, Check,
-    ArrowUpRight, Sparkles, Filter, LayoutGrid, Zap, Code2
+  Layers, Star, Terminal, Calendar, Users,
+  ChevronRight, Search, X, Loader2, Copy, Check,
+  ArrowUpRight, Hash, Filter, LayoutGrid, Zap, Code2, Command,
+  Database, Activity
 } from 'lucide-react';
 
 interface Chunk {
@@ -30,14 +31,14 @@ interface DashboardClientProps {
 }
 
 const SkeletonCard = () => (
-    <div className="bg-[#121212] border border-white/5 rounded-2xl p-6 h-full animate-pulse">
+    <div className="bg-[#121212] border border-white/5 rounded-lg p-6 h-full animate-pulse">
         <div className="flex justify-between mb-4">
             <div className="flex gap-2">
                 {[1, 2].map((i) => (
-                    <div key={i} className="h-6 w-12 bg-zinc-800 rounded-md" />
+                    <div key={i} className="h-6 w-12 bg-zinc-800 rounded" />
                 ))}
             </div>
-            <div className="h-6 w-10 bg-emerald-500/10 rounded-md" />
+            <div className="h-6 w-10 bg-emerald-500/10 rounded" />
         </div>
         <div className="h-7 w-3/4 bg-zinc-800 rounded mb-3" />
         <div className="h-4 w-full bg-zinc-800/50 rounded mb-2" />
@@ -75,8 +76,9 @@ export default function DashboardClient({ initialChunks }: DashboardClientProps)
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Search failed');
             setSearchResults(data.results);
-        } catch (err: any) {
-            setSearchError(err.message);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Search failed';
+            setSearchError(message);
         } finally {
             setIsSearching(false);
         }
@@ -92,7 +94,6 @@ export default function DashboardClient({ initialChunks }: DashboardClientProps)
         const currentRating = Number(chunk.metadata.quality_rating) || 0;
         const newRating = currentRating >= 10 ? 0 : currentRating + 1;
 
-        // Optimistic update
         const updatedChunks = localChunks.map(c => {
             if (c.id === id) {
                 return {
@@ -147,7 +148,7 @@ export default function DashboardClient({ initialChunks }: DashboardClientProps)
     };
 
     const filteredChunks = useMemo(() => {
-        let base = searchResults !== null ? searchResults : localChunks;
+        const base = searchResults !== null ? searchResults : localChunks;
 
         if (activeTab === 'high-value') {
             return [...base].sort((a, b) => (Number(b.metadata.quality_rating) || 0) - (Number(a.metadata.quality_rating) || 0)).filter(c => Number(c.metadata.quality_rating) >= 7);
@@ -161,145 +162,140 @@ export default function DashboardClient({ initialChunks }: DashboardClientProps)
     const isShowingSearchResults = searchResults !== null;
 
     return (
-        <div className="min-h-screen bg-[#0A0A0A] text-white font-sans selection:bg-emerald-500/30">
+        <div className="min-h-screen bg-[#0A0A0A] text-white font-sans selection:bg-emerald-500/30 noise-overlay">
+
+            {/* Global Grid Background */}
+            <div className="fixed inset-0 bg-grid opacity-10 pointer-events-none" />
 
             {/* Header */}
-            <header className="fixed top-0 w-full z-50 bg-[#0A0A0A]/80 backdrop-blur-xl border-b border-white/5">
-                <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="group relative">
-                            <div className="absolute -inset-1 bg-emerald-500 rounded-lg blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
-                            <div className="relative w-8 h-8 rounded-lg bg-[#0A0A0A] flex items-center justify-center border border-emerald-500/30">
-                                <BrainCircuit className="w-5 h-5 text-emerald-400" />
-                            </div>
+            <header className="fixed top-0 w-full z-50 bg-[#0A0A0A]/60 backdrop-blur-md border-b border-white/5">
+                <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between">
+                    <Link href="/" className="flex items-center gap-2 group">
+                        <div className="w-6 h-6 rounded bg-emerald-500 flex items-center justify-center">
+                            <Layers className="w-4 h-4 text-black" />
                         </div>
-                        <span className="font-semibold text-lg tracking-tight">GetShare<span className="text-emerald-400">AI</span></span>
-                    </div>
-                    <nav className="flex items-center gap-6 text-sm font-medium">
-                        <a href="#" className="text-white relative after:absolute after:bottom-[-4px] after:left-0 after:w-full after:h-px after:bg-emerald-500">Library</a>
-                        <a href="#" className="text-zinc-400 hover:text-white transition-colors">Discover</a>
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-500/20 to-emerald-500/5 border border-emerald-500/20 flex items-center justify-center">
-                            <Users className="w-4 h-4 text-emerald-400" />
-                        </div>
+                        <span className="font-semibold text-sm tracking-tight uppercase">GetShare<span className="opacity-40 font-light">AI</span></span>
+                    </Link>
+                    <nav className="flex items-center gap-8 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                        <Link href="/dashboard" className="text-white">Archive</Link>
+                        <a href="#" className="hover:text-white transition-colors">Documentation</a>
+                        <button 
+                            onClick={async () => {
+                                const { createClient } = await import('@/utils/supabase/client');
+                                const supabase = createClient();
+                                await supabase.auth.signOut();
+                                window.location.href = '/';
+                            }}
+                            className="hover:text-red-500 transition-colors border-l border-white/10 pl-4"
+                        >
+                            Exit
+                        </button>
                     </nav>
                 </div>
             </header>
 
             {/* Main Content */}
-            <main className="max-w-7xl mx-auto px-6 pt-32 pb-24">
+            <main className="max-w-7xl mx-auto px-6 pt-24 pb-24 relative z-10">
 
                 {/* Title Section */}
                 <div className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
-                    <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
-                        <div className="flex items-center gap-2 text-emerald-400 mb-2">
-                            <Sparkles className="w-4 h-4" />
-                            <span className="text-[10px] font-bold uppercase tracking-[0.2em]">Verified Knowledge</span>
+                    <div>
+                        <div className="flex items-center gap-2 text-emerald-500 mb-4">
+                            <Activity className="w-3.5 h-3.5" />
+                            <span className="text-[10px] font-bold uppercase tracking-[0.3em]">Protocol Synced</span>
                         </div>
-                        <h1 className="text-5xl font-light tracking-tight mb-4 flex items-center gap-4 italic">
-                            Knowledge Hub
+                        <h1 className="text-4xl font-bold tracking-tighter mb-4 text-zinc-100 uppercase">
+                            Repository Archive
                         </h1>
-                        <p className="text-zinc-400 text-lg max-w-xl leading-relaxed">
-                            Your high-fidelity library of AI-distilled logic, architectural patterns, and engineering cruxes.
+                        <p className="text-zinc-500 text-sm max-w-sm leading-relaxed font-light">
+                            Enterprise-grade warehouse for AI-distilled logic assets and architectural blueprints.
                         </p>
                     </div>
 
-                    <div className="flex bg-[#121212] p-1 rounded-xl border border-white/5 self-start">
+                    <div className="flex bg-zinc-900/50 p-1 rounded border border-white/5 backdrop-blur">
                         {[
                             { id: 'all', label: 'All Assets', icon: LayoutGrid },
-                            { id: 'high-value', label: 'High Value', icon: Zap },
+                            { id: 'high-value', label: 'Priority', icon: Zap },
                             { id: 'recent', label: 'Recent', icon: Calendar },
                         ].map((tab) => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id as any)}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${activeTab === tab.id
-                                    ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-900/20'
-                                    : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
+                                onClick={() => setActiveTab(tab.id as 'all' | 'high-value' | 'recent')}
+                                className={`flex items-center gap-2 px-4 py-1.5 rounded transition-all text-[10px] font-bold uppercase tracking-widest ${activeTab === tab.id
+                                    ? 'bg-white text-black'
+                                    : 'text-zinc-500 hover:text-zinc-300 hover:bg-white/5'
                                     }`}
                             >
-                                <tab.icon className="w-3.5 h-3.5" />
+                                <tab.icon className="w-3 h-3" />
                                 {tab.label}
                             </button>
                         ))}
                     </div>
                 </div>
 
-                {/* Semantic Search Bar */}
-                <form onSubmit={handleSearch} className="relative mb-12 max-w-3xl">
+                {/* Command Bar Search */}
+                <form onSubmit={handleSearch} className="relative mb-16 max-w-2xl">
                     <div className="relative flex items-center group">
-                        <div className="absolute inset-0 bg-emerald-500/5 blur-2xl rounded-3xl opacity-0 group-focus-within:opacity-100 transition-opacity" />
-                        <Search className="absolute left-5 w-5 h-5 text-zinc-500 pointer-events-none group-focus-within:text-emerald-400 transition-colors z-10" />
+                        <Command className="absolute left-4 w-4 h-4 text-zinc-500 pointer-events-none group-focus-within:text-emerald-500 transition-colors z-10" />
                         <input
                             type="text"
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Describe a problem or seek logic... e.g. 'implementing rsc in next.js 15'"
+                            placeholder="Execute semantic search query..."
                             suppressHydrationWarning
-                            className="w-full pl-14 pr-40 py-4 bg-[#121212] border border-white/10 rounded-2xl text-white placeholder-zinc-600 text-base focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/30 transition-all font-light relative z-0"
+                            className="w-full pl-12 pr-40 py-3.5 bg-zinc-900/40 border border-white/10 rounded text-zinc-200 placeholder-zinc-600 text-sm focus:outline-none focus:border-emerald-500/30 focus:bg-zinc-900/60 transition-all font-mono tracking-tight relative z-0"
                         />
-                        <div className="absolute right-3 flex items-center gap-2 z-10">
+                        <div className="absolute right-2 flex items-center gap-2 z-10">
                             {query && (
-                                <button type="button" onClick={clearSearch} className="p-2 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors">
-                                    <X className="w-4 h-4" />
+                                <button type="button" onClick={clearSearch} className="p-1.5 rounded text-zinc-500 hover:text-white">
+                                    <X className="w-3.5 h-3.5" />
                                 </button>
                             )}
                             <button
                                 type="submit"
                                 disabled={isSearching || !query.trim()}
-                                className="px-6 py-2.5 bg-zinc-100 hover:bg-white disabled:bg-zinc-800 disabled:text-zinc-500 text-black text-sm font-bold rounded-xl transition-all flex items-center gap-2 active:scale-95 shadow-xl shadow-white/5"
+                                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white text-[10px] font-bold uppercase tracking-widest rounded transition-all flex items-center gap-2"
                             >
-                                {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                                {isSearching ? 'Analyzing...' : 'Query Hub'}
+                                {isSearching ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
+                                {isSearching ? 'Parsing...' : 'Query'}
                             </button>
                         </div>
                     </div>
-                    <div className="mt-3 flex items-center justify-between px-2">
-                        <p className="text-[10px] text-zinc-600 flex items-center gap-1.5 uppercase font-bold tracking-wider">
-                            <span className="text-emerald-500">✦</span> Semantic Latent Embedding active
+                    <div className="mt-3 flex items-center justify-between px-1">
+                        <p className="text-[9px] text-zinc-600 flex items-center gap-2 uppercase font-bold tracking-[0.2em]">
+                            <span className="text-emerald-500">✦</span> Protocol Node: Active-Alpha
                         </p>
-                        {isShowingSearchResults && (
-                            <button onClick={clearSearch} className="text-[10px] text-emerald-400 hover:text-emerald-300 transition-colors font-bold uppercase tracking-wider">
-                                Exit Search
-                            </button>
-                        )}
                     </div>
                 </form>
 
                 {searchError && (
-                    <div className="mb-8 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-center gap-3">
-                        <TerminalSquare className="w-5 h-5 shrink-0" />
-                        <span>Search Error: {searchError}</span>
+                    <div className="mb-8 p-4 rounded bg-red-500/5 border border-red-500/10 text-red-500 text-[10px] font-bold uppercase tracking-widest flex items-center gap-3">
+                        <Terminal className="w-4 h-4 shrink-0" />
+                        <span>Query Failure: {searchError}</span>
                     </div>
                 )}
 
                 {/* Card Grid */}
                 {isSearching ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {[1, 2, 3, 4, 5, 6].map((i) => (
                             <SkeletonCard key={i} />
                         ))}
                     </div>
                 ) : filteredChunks.length === 0 ? (
-                    <div className="w-full text-center py-40 rounded-[2.5rem] border border-dashed border-zinc-800 bg-[#0A0A0A] relative overflow-hidden">
-                        <div className="absolute inset-0 bg-gradient-to-b from-emerald-500/5 to-transparent pointer-events-none" />
-                        <TerminalSquare className="w-16 h-16 text-zinc-800 mx-auto mb-6" />
-                        <h3 className="text-2xl font-light mb-3 text-zinc-300 italic">
-                            {isShowingSearchResults ? 'Architecture match not found.' : 'The Hub is currently dormant.'}
+                    <div className="w-full text-center py-40 rounded-xl border border-dashed border-white/5 glass relative overflow-hidden">
+                        <Terminal className="w-12 h-12 text-zinc-800 mx-auto mb-6 opacity-40" />
+                        <h3 className="text-lg font-bold mb-2 text-zinc-400 uppercase tracking-tighter">
+                            {isShowingSearchResults ? 'Architecture mismatch' : 'Dormant Archive'}
                         </h3>
-                        <p className="text-zinc-500 max-w-sm mx-auto text-sm leading-relaxed mb-8">
+                        <p className="text-zinc-600 max-w-xs mx-auto text-xs leading-relaxed mb-8">
                             {isShowingSearchResults
-                                ? 'Your technical query didn\'t resonate with the current index. Try describing the foundational logic you seek.'
-                                : 'Extract verified logic from ChatGPT/Claude using the browser extension to populate your engineering index.'}
+                                ? 'Semantic query failed to resolve matching vectors.'
+                                : 'Awaiting telemetry from browser extension hook.'}
                         </p>
-                        {!isShowingSearchResults && (
-                            <div className="inline-flex items-center gap-3 px-6 py-3 bg-zinc-900 border border-white/5 rounded-2xl text-xs font-bold text-zinc-400">
-                                <Filter className="w-3.5 h-3.5" />
-                                Waiting for first extraction...
-                            </div>
-                        )}
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
                         {filteredChunks.map((chunk) => {
                             const meta = chunk.metadata || {};
                             const date = new Date(chunk.created_at).toLocaleDateString('en-US', {
@@ -309,109 +305,85 @@ export default function DashboardClient({ initialChunks }: DashboardClientProps)
 
                             return (
                                 <Link key={chunk.id} href={`/chunk/${chunk.id}`} className="group relative block h-full">
-                                    <div className={`flex flex-col h-full relative bg-[#121212] border ${isHighValue ? 'border-emerald-500/20' : 'border-white/5'} rounded-2xl p-7 transition-all duration-500 hover:border-emerald-500/40 hover:bg-[#151515] hover:-translate-y-2 hover:shadow-[0_20px_50px_rgba(16,185,129,0.1)] cursor-pointer overflow-hidden`}>
+                                    <div className={`flex flex-col h-full relative p-6 transition-all duration-300 glass hover:bg-zinc-900/40 hover:border-emerald-500/20 rounded-lg border ${isHighValue ? 'border-emerald-500/10' : 'border-white/5'} overflow-hidden`}>
 
-                                        {/* Glow Effect */}
-                                        <div className="absolute top-0 right-0 w-40 h-40 bg-emerald-500/5 blur-[80px] rounded-full translate-x-1/2 -translate-y-1/2 group-hover:bg-emerald-500/10 transition-colors duration-700" />
+                                        {/* Minimal Glow */}
+                                        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/[0.03] blur-[40px] rounded-full translate-x-1/2 -translate-y-1/2 group-hover:bg-emerald-500/5 transition-colors" />
 
-                                        {/* Header: Rating & Similarity */}
-                                        <div className="flex items-start justify-between mb-6 relative z-10">
-                                            <div className="flex flex-wrap gap-1.5 flex-1 mr-4">
+                                        {/* Tags & Performance */}
+                                        <div className="flex items-start justify-between mb-8 relative z-10">
+                                            <div className="flex flex-wrap gap-1 items-center">
+                                                <Hash className="w-2.5 h-2.5 text-zinc-600" />
                                                 {meta.tags?.slice(0, 2).map((tag: string, i: number) => (
-                                                    <span key={i} className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-tight bg-zinc-800/80 text-zinc-400 rounded border border-zinc-700/50 group-hover:text-zinc-200 group-hover:border-zinc-500/30 transition-colors">
-                                                        {tag}
+                                                    <span key={i} className="text-[9px] font-bold uppercase tracking-widest text-zinc-500 group-hover:text-zinc-300 transition-colors">
+                                                        {tag}{i === 0 && meta.tags!.length > 1 ? ',' : ''}
                                                     </span>
                                                 ))}
-                                                {(meta.tags?.length || 0) > 2 && (
-                                                    <span className="px-1.5 py-0.5 text-[10px] font-bold text-zinc-600">
-                                                        +{meta.tags!.length - 2}
-                                                    </span>
-                                                )}
                                             </div>
 
-                                            <div className="flex flex-col items-end gap-2">
+                                            <div className="flex items-center gap-3">
                                                 <button
                                                     onClick={(e) => handleRate(chunk.id, e)}
-                                                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg border transition-all active:scale-90 ${isHighValue
-                                                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                                        : 'bg-zinc-800/50 text-zinc-500 border-white/5 hover:border-emerald-500/30 hover:text-emerald-400'
+                                                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded transition-all text-[9px] font-black ${isHighValue
+                                                        ? 'bg-emerald-500/10 text-emerald-400'
+                                                        : 'text-zinc-600 hover:text-white'
                                                         }`}
                                                 >
-                                                    <Star className={`w-3.5 h-3.5 ${isHighValue ? 'fill-emerald-400' : ''}`} />
-                                                    <span className="text-xs font-bold">{meta.quality_rating || 0}</span>
+                                                    <Star className={`w-3 h-3 ${isHighValue ? 'fill-emerald-400' : ''}`} />
+                                                    {meta.quality_rating || 0}
                                                 </button>
                                                 {chunk.similarity !== undefined && (
-                                                    <span className="text-[9px] font-bold text-emerald-500/60 uppercase tracking-widest bg-emerald-500/5 px-2 py-0.5 rounded border border-emerald-500/10">
-                                                        {(chunk.similarity * 100).toFixed(0)}% Intent
+                                                    <span className="text-[9px] font-bold text-emerald-500 uppercase tracking-tighter opacity-50">
+                                                        {(chunk.similarity * 100).toFixed(0)}m
                                                     </span>
                                                 )}
                                             </div>
                                         </div>
 
-                                        {/* Content Area */}
+                                        {/* Title area */}
                                         <div className="flex-1 relative z-10">
-                                            <div className="flex items-start justify-between mb-3 gap-4">
-                                                <h2 className="text-xl font-medium text-zinc-100 leading-tight group-hover:text-white transition-colors">
-                                                    {meta.title || 'Untitled Logic Asset'}
+                                            <div className="flex items-start justify-between mb-4 gap-4">
+                                                <h2 className="text-lg font-bold text-white tracking-tight uppercase group-hover:text-emerald-400 transition-colors">
+                                                    {meta.title || 'NULL_LOGIC'}
                                                 </h2>
-                                                <ArrowUpRight className="w-5 h-5 text-zinc-700 group-hover:text-emerald-400 transition-colors shrink-0" />
+                                                <ArrowUpRight className="w-4 h-4 text-zinc-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
                                             </div>
 
-                                            <p className="text-zinc-400 text-sm line-clamp-3 leading-relaxed mb-6 italic font-light opacity-80 group-hover:opacity-100 transition-opacity">
-                                                &ldquo;{meta.logic_crux || meta.problem_summary || 'No refined summary available.'}&rdquo;
+                                            <p className="text-zinc-500 text-xs leading-relaxed mb-6 line-clamp-2 uppercase tracking-wide opacity-80">
+                                                {meta.logic_crux || meta.problem_summary || 'N/A'}
                                             </p>
-
-                                            {/* Technical Context Chips */}
-                                            {meta.technical_constraints && (
-                                                <div className="flex flex-wrap gap-2 mb-6">
-                                                    {meta.technical_constraints.split(',').slice(0, 3).map((tool, i) => (
-                                                        <div key={i} className="flex items-center gap-1.5 px-2 py-1 bg-[#1A1A1A] border border-white/5 rounded text-[10px] text-zinc-500 font-medium">
-                                                            <Code2 className="w-3 h-3 text-emerald-500/50" />
-                                                            {tool.trim()}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
                                         </div>
 
                                         {/* Footer Area */}
                                         <div className="flex items-center justify-between pt-6 border-t border-white/5 mt-auto relative z-10">
-                                            <div className="flex items-center gap-4 text-[10px] text-zinc-500 font-bold uppercase tracking-[0.15em]">
-                                                <div className="flex items-center gap-2">
-                                                    <Calendar className="w-3.5 h-3.5 opacity-40" />
+                                            <div className="flex items-center gap-4 text-[9px] text-zinc-600 font-bold uppercase tracking-widest">
+                                                <div className="flex items-center gap-1.5">
+                                                    <Calendar className="w-3 h-3" />
                                                     <span>{date}</span>
                                                 </div>
                                                 {meta.target_audience && (
-                                                    <div className="flex items-center gap-2 border-l border-white/5 pl-4 hidden md:flex">
-                                                        <Users className="w-3.5 h-3.5 opacity-40" />
-                                                        <span className="line-clamp-1 max-w-[80px]">{meta.target_audience.split(' ')[0]}</span>
+                                                    <div className="flex items-center gap-1.5 border-l border-white/5 pl-4 hidden md:flex">
+                                                        <Users className="w-3 h-3" />
+                                                        <span className="truncate max-w-[60px]">{meta.target_audience.split(' ')[0]}</span>
                                                     </div>
                                                 )}
                                             </div>
 
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center gap-1">
                                                 <button
                                                     onClick={(e) => handleQuickFork(chunk, e)}
-                                                    className="p-2.5 rounded-xl bg-emerald-500/0 hover:bg-emerald-500/10 text-zinc-500 hover:text-emerald-400 transition-all group/btn"
-                                                    title="Instant Fork to ChatGPT"
+                                                    className="p-1.5 rounded hover:bg-emerald-500/10 text-zinc-600 hover:text-emerald-400 transition-all"
                                                 >
-                                                    <Zap className="w-4 h-4" />
+                                                    <Zap className="w-3.5 h-3.5" />
                                                 </button>
                                                 <button
                                                     onClick={(e) => handleCopy(chunk.id, chunk.content, e)}
-                                                    className="p-2.5 rounded-xl bg-zinc-800/0 hover:bg-zinc-800 text-zinc-500 hover:text-white transition-all group/btn"
-                                                    title="Quick Copy Logic"
+                                                    className="p-1.5 rounded hover:bg-white/5 text-zinc-600 hover:text-white transition-all"
                                                 >
-                                                    {copyingId === chunk.id ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                                                    {copyingId === chunk.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                                                 </button>
-                                                <div className="w-8 h-8 rounded-full bg-emerald-500/0 hover:bg-emerald-500/10 flex items-center justify-center text-zinc-500 group-hover:text-emerald-400 transition-all">
-                                                    <ChevronRight className="w-5 h-5 group-hover:translate-x-0.5 transition-transform" />
-                                                </div>
                                             </div>
                                         </div>
-
-                                        {/* Hover Indicator Line */}
-                                        <div className="absolute bottom-0 left-0 h-1 bg-emerald-500 w-0 group-hover:w-full transition-all duration-700 ease-out" />
                                     </div>
                                 </Link>
                             );
@@ -419,13 +391,6 @@ export default function DashboardClient({ initialChunks }: DashboardClientProps)
                     </div>
                 )}
             </main>
-
-            {/* Premium Background Elements */}
-            <div className="fixed inset-0 pointer-events-none z-[-1] overflow-hidden">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-emerald-500/5 blur-[120px] rounded-full" />
-                <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-emerald-500/5 blur-[120px] rounded-full" />
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full opacity-[0.02] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:40px_40px]" />
-            </div>
         </div>
     );
 }
